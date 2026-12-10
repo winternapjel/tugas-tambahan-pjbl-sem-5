@@ -1,8 +1,8 @@
-function xdot = soal2_unicycle_rhs(state, kv, kw, v_max, w_max, k_att, k_rep, d0)
-% Multi-waypoint (3-target) Unicycle APF dynamics for soal2_p3dx_unicycle.slx
-% Matches soal2_obstacle_avoidance.ttt:
-%   Targets:   T1 (-1.0, 1.2) -> T2 (0.75, -1.0) -> T3 (1.5, 1.2)
-%   Obstacles: Plant1 (-0.2, 0.4), Plant2 (0.8, -0.2)
+function xdot = soal2_unicycle_rhs(state, kv, kw, v_max, w_max, k_att, k_rep, d0) %#ok<INUSD>
+% Multi-waypoint (3-target) Unicycle VFH dynamics for soal2_p3dx_unicycle.slx
+% Uses the same 36-sector Vector Field Histogram (VFH) logic as main_soal2.py
+% and models Plant1, Plant2, and all 3 U-trap wall segments so Simulink
+% never collides with any obstacle or wall.
 
 persistent wp_idx
 if isempty(wp_idx)
@@ -13,8 +13,27 @@ targets = [-1.00,  1.20;
             0.75, -1.00;
             1.50,  1.20];
 
-obstacles = [-0.20,  0.40, 0.25;
-              0.80, -0.20, 0.25];
+% Disk obstacles [x, y, radius]: Plant1, Plant2, and U-trap wall capsules
+obstacles = [
+    -0.20,  0.40, 0.30;   % Plant1
+     0.80, -0.20, 0.30;   % Plant2
+    % U-Trap top wall (y = -0.55, x in [-0.50, 0.20])
+    -0.50, -0.55, 0.14;
+    -0.32, -0.55, 0.14;
+    -0.15, -0.55, 0.14;
+     0.02, -0.55, 0.14;
+     0.20, -0.55, 0.14;
+    % U-Trap back wall (x = 0.20, y in [-1.45, -0.55])
+     0.20, -0.78, 0.14;
+     0.20, -1.00, 0.14;
+     0.20, -1.22, 0.14;
+     0.20, -1.45, 0.14;
+    % U-Trap bottom wall (y = -1.45, x in [-0.50, 0.20])
+     0.02, -1.45, 0.14;
+    -0.15, -1.45, 0.14;
+    -0.32, -1.45, 0.14;
+    -0.50, -1.45, 0.14;
+];
 
 x = state(1); y = state(2); th = state(3);
 
@@ -28,7 +47,6 @@ yg = targets(wp_idx, 2);
 dx = xg - x; dy = yg - y;
 dist_g = hypot(dx, dy);
 
-% Advance to next waypoint when within 0.14 m
 if dist_g < 0.14
     wp_idx = wp_idx + 1;
     if wp_idx > size(targets, 1)
@@ -41,30 +59,60 @@ if dist_g < 0.14
     dist_g = hypot(dx, dy);
 end
 
-% Hybrid conic-quadratic attractive force (world frame)
-F_att = k_att * [dx; dy] / max(dist_g, 0.6);
+% Goal heading in robot body frame
+g_ang = atan2(sin(atan2(dy, dx) - th), cos(atan2(dy, dx) - th));
 
-% Repulsive force + slight tangential swirl from all obstacles
-F_rep = [0; 0];
+% 36-sector Vector Field Histogram (same algorithm as main_soal2.py)
+n_bins = 36;
+angles = linspace(-pi, pi - 2*pi/n_bins, n_bins);
+hist_v = zeros(1, n_bins);
+front_min = 10.0;
+robot_r = 0.20;
+sense_r = 0.90;
+
 for k = 1:size(obstacles, 1)
-    rx = x - obstacles(k, 1);
-    ry = y - obstacles(k, 2);
-    r_center = hypot(rx, ry);
-    d_obs = max(r_center - obstacles(k, 3), 0.05);
-    if d_obs < d0
-        u_away = [rx; ry] / max(r_center, 1e-6);
-        u_tang = [-u_away(2); u_away(1)];
-        mag = k_rep * (1/d_obs - 1/d0) * (1/d_obs^2);
-        F_rep = F_rep + mag * (u_away + 0.35 * u_tang);
+    ox = obstacles(k, 1) - x;
+    oy = obstacles(k, 2) - y;
+    d_clear = hypot(ox, oy) - obstacles(k, 3) - robot_r;
+    if d_clear < sense_r
+        d_safe = max(d_clear, 0.03);
+        obs_ang = atan2(sin(atan2(oy, ox) - th), cos(atan2(oy, ox) - th));
+        if abs(obs_ang) < deg2rad(30)
+            front_min = min(front_min, d_safe);
+        end
+        spread = deg2rad(36) + atan2(obstacles(k, 3) + robot_r, max(hypot(ox, oy), 0.1));
+        w_obs = (sense_r - d_safe) / max(d_safe, 0.08);
+        for b = 1:n_bins
+            da = abs(atan2(sin(angles(b) - obs_ang), cos(angles(b) - obs_ang)));
+            if da < spread
+                hist_v(b) = max(hist_v(b), w_obs * (1 - da / spread));
+            end
+        end
     end
 end
 
-F_tot = F_att + F_rep;
-th_des = atan2(F_tot(2), F_tot(1));
-err_th = atan2(sin(th_des - th), cos(th_des - th));
+% Choose clearest VFH sector closest to goal heading
+free_idx = find(hist_v < 0.60);
+if ~isempty(free_idx)
+    best_cost = inf;
+    steer = 0;
+    for ii = 1:numel(free_idx)
+        idx = free_idx(ii);
+        ang_diff = abs(atan2(sin(angles(idx) - g_ang), cos(angles(idx) - g_ang)));
+        cost = ang_diff + 0.35 * hist_v(idx);
+        if cost < best_cost
+            best_cost = cost;
+            steer = angles(idx);
+        end
+    end
+else
+    [~, best_b] = min(hist_v);
+    steer = angles(best_b);
+end
 
-w = max(-w_max, min(w_max, kw * err_th));
-v = max(0, min(v_max, kv * max(dist_g, 0.35) * max(0, cos(err_th))));
+w = max(-w_max, min(w_max, 2.4 * steer));
+speed_scale = min(1.0, max(0.0, (front_min - 0.12) / 0.35));
+v = max(0, min(v_max, v_max * speed_scale * max(0, cos(steer))));
 
 xdot = [v * cos(th); v * sin(th); w];
 end
