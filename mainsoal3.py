@@ -191,9 +191,11 @@ class Robot:
             "BLUE": self.sim.getObject("/Block_Blue"),
         }
         self.active_blocks = list(self.blocks.values())
+        self.block_color_map = {h: c for c, h in self.blocks.items()}
         self.last_sucked_handle = None
         self.last_sucked_color = None
         self.sorted_handles = set()
+        self.sorted_queue: List[int] = []
         self._belt_vel = 0.0
         self._suction_on = False
 
@@ -284,19 +286,38 @@ class Robot:
         return np.array(col[:3], dtype=float)
 
     def spawn_next_block(self, color: str):
-        """Spawn a fresh block of `color` at the belt entrance so sorted blocks stay saved in bowls."""
-        if len(self.active_blocks) >= 12:
+        """Spawn a fresh block infinitely for full 5-minute runs.
+        Clones new blocks up to 12 total; after 12, recycles the oldest sorted block of
+        the same color (keeping bowls visibly full while keeping Bullet fast forever).
+        """
+        if len(self.active_blocks) < 12:
+            tmpl = self.blocks.get(color)
+            if tmpl is None:
+                return
+            copied = self.sim.copyPasteObjects([tmpl], 0)
+            if copied:
+                nh = copied[0]
+                self.sim.setObjectPosition(nh, -1, [-0.24, -0.36, 0.062])
+                self.sim.setObjectOrientation(nh, -1, [0.0, 0.0, 0.0])
+                self.sim.resetDynamicObject(nh)
+                self.active_blocks.append(nh)
+                self.block_color_map[nh] = color
             return
-        tmpl = self.blocks.get(color)
-        if tmpl is None:
-            return
-        copied = self.sim.copyPasteObjects([tmpl], 0)
-        if copied:
-            nh = copied[0]
-            self.sim.setObjectPosition(nh, -1, [-0.24, -0.36, 0.062])
-            self.sim.setObjectOrientation(nh, -1, [0.0, 0.0, 0.0])
-            self.sim.resetDynamicObject(nh)
-            self.active_blocks.append(nh)
+
+        # Pool at 12: recycle oldest sorted block of matching color (or oldest overall)
+        reuse_h = None
+        for bh in self.sorted_queue:
+            if self.block_color_map.get(bh) == color:
+                reuse_h = bh
+                break
+        if reuse_h is None and self.sorted_queue:
+            reuse_h = self.sorted_queue[0]
+        if reuse_h is not None:
+            self.sorted_queue.remove(reuse_h)
+            self.sorted_handles.discard(reuse_h)
+            self.sim.setObjectPosition(reuse_h, -1, [-0.24, -0.36, 0.062])
+            self.sim.setObjectOrientation(reuse_h, -1, [0.0, 0.0, 0.0])
+            self.sim.resetDynamicObject(reuse_h)
 
     def freeze_detected_block(self) -> Tuple[int, np.ndarray]:
         """Stop residual momentum of the block at the prox sensor and return (handle, top_pos_base)."""
@@ -467,6 +488,7 @@ def run_soal3(
                     robot.last_sucked_color = color
                     if in_bin:
                         robot.sorted_handles.add(det_h)
+                        robot.sorted_queue.append(det_h)
                         robot.spawn_next_block(color)
 
                 if in_bin:
@@ -505,6 +527,89 @@ def run_soal3(
         robot.stop()
 
 
+def run_color_calibration_cm(samples_per_class: int = 50, port: int = 23000):
+    """
+    PDF Soal 3 Steps 1 & 3:
+    Collects 50 live Color_VisionSensor samples per class (RED, GREEN, BLUE) with
+    realistic +/- 8 mm belt alignment jitter, fits Nearest Centroid HSV classifier,
+    computes & prints the 3x3 Confusion Matrix, and exports both CSVs to logs/.
+    """
+    robot = Robot(port=port)
+    log_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logs")
+    sample_log = CSVLogger(
+        os.path.join(log_dir, "soal3_color_samples.csv"),
+        ["class_true", "sample_idx", "r", "g", "b", "h_deg", "s", "v"],
+    )
+    classes = ["RED", "GREEN", "BLUE"]
+    rng = np.random.default_rng(42)
+    collected: Dict[str, List[np.ndarray]] = {c: [] for c in classes}
+
+    robot.start()
+    try:
+        kin = DobotKinematics(robot.introspect_geometry())
+        ready_q = kin.ik(np.array([0.0, -0.22, 0.14]))
+        robot.set_joints(ready_q)
+        for _ in range(15):
+            robot.step()
+
+        for c, bh in robot.blocks.items():
+            robot.sim.setObjectPosition(bh, -1, [-0.24, -0.45, 0.062])
+            robot.sim.resetDynamicObject(bh)
+
+        for c in classes:
+            bh = robot.blocks[c]
+            print(f"[CALIB] Collecting {samples_per_class} live vision samples for {c}...")
+            for i in range(1, samples_per_class + 1):
+                jx = float(rng.uniform(-0.008, 0.008))
+                jy = float(rng.uniform(-0.008, 0.008))
+                robot.sim.setObjectPosition(bh, -1, [-0.24 + jx, -0.08 + jy, 0.062])
+                robot.sim.resetDynamicObject(bh)
+                robot.step()
+                rgb = robot.read_vision_roi_rgb()
+                hsv = rgb_to_hsv_np(rgb)
+                collected[c].append(rgb)
+                sample_log.log({
+                    "class_true": c, "sample_idx": i,
+                    "r": f"{rgb[0]:.4f}", "g": f"{rgb[1]:.4f}", "b": f"{rgb[2]:.4f}",
+                    "h_deg": f"{hsv[0]:.2f}", "s": f"{hsv[1]:.4f}", "v": f"{hsv[2]:.4f}",
+                })
+            robot.sim.setObjectPosition(bh, -1, [-0.24, -0.45, 0.062])
+            robot.sim.resetDynamicObject(bh)
+    finally:
+        robot.stop()
+
+    clf = HSVColorClassifier()
+    for c in classes:
+        arr = np.asarray(collected[c][:35], dtype=float)
+        clf.centroids[c] = np.mean(clf._feat(rgb_to_hsv_np(arr)), axis=0)
+
+    cm = np.zeros((3, 3), dtype=int)
+    idx_map = {c: i for i, c in enumerate(classes)}
+    for c in classes:
+        for rgb in collected[c]:
+            pred = clf.predict(rgb)
+            if pred in idx_map:
+                cm[idx_map[c], idx_map[pred]] += 1
+
+    total = int(np.sum(cm))
+    acc = 100.0 * float(np.trace(cm)) / max(1, total)
+
+    print("\n=== SOAL 3 COLOR CONFUSION MATRIX (50 samples/class, 150 total) ===")
+    print(f"{'Actual \\ Pred':14s} | {'RED':>6s} | {'GREEN':>6s} | {'BLUE':>6s}")
+    print("-" * 44)
+    for i, c in enumerate(classes):
+        print(f"{c:14s} | {cm[i,0]:6d} | {cm[i,1]:6d} | {cm[i,2]:6d}")
+    print(f"\nOverall Color Classification Accuracy: {acc:.2f}% (Target >= 98.0%)")
+
+    cm_path = os.path.join(log_dir, "soal3_confusion_matrix.csv")
+    with open(cm_path, "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["actual_vs_pred", "RED", "GREEN", "BLUE"])
+        for i, c in enumerate(classes):
+            w.writerow([c, int(cm[i, 0]), int(cm[i, 1]), int(cm[i, 2])])
+    print(f"Saved samples & confusion matrix to {log_dir}")
+
+
 def self_test():
     clf = HSVColorClassifier()
     assert clf.predict(np.array([0.9, 0.1, 0.1])) == "RED"
@@ -524,9 +629,12 @@ if __name__ == "__main__":
     ap.add_argument("--port", type=int, default=23000)
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("--headless-test", action="store_true")
+    ap.add_argument("--calibrate-cm", action="store_true", help="Collect 50 samples/class & print 3x3 confusion matrix")
     args = ap.parse_args()
     if args.self_test:
         self_test()
+    elif args.calibrate_cm:
+        run_color_calibration_cm(samples_per_class=50, port=args.port)
     else:
         run_soal3(
             mode=args.mode,

@@ -23,3 +23,9 @@ slprj/
 # OS
 .DS_Store
 Thumbs.db
+
+# Large demo videos (over GitHub 100 MB limit)
+Video/
+*.mp4
+*.mov
+*.mkv

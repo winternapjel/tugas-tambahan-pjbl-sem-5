@@ -1,119 +1,167 @@
 # PjBL Semester 5 (Proyek 3: Robot Industri)
 
-Complete modeling, CoppeliaSim ZMQ Remote API control, MATLAB/Simulink Stage 4 models, and verified KPI pipelines for all 4 Industrial Robotics tasks (D4 Teknologi Rekayasa Otomasi, Fakultas Vokasi, ITS Surabaya, Kelompok 4-15).
+Modeling, CoppeliaSim ZMQ Remote API control, and MATLAB/Simulink comparison for 4 industrial robotics tasks.
+D4 Teknologi Rekayasa Otomasi, Fakultas Vokasi, ITS Surabaya, Kelompok 4-15.
 
-## Architecture Overview
+| Task | Robot | Script | Scene |
+| :--- | :--- | :--- | :--- |
+| Soal 1: Pick and Place | Dobot Magician | `mainsoal1.py` | `scenes/soal1_pick_and_place.ttt` |
+| Soal 2: Obstacle Avoidance | Pioneer P3DX (16 sonar) | `mainsoal2.py` | `scenes/soal2_obstacle_avoidance.ttt` |
+| Soal 3: Color Sorting | Dobot + vision sensor + 3 bowls | `mainsoal3.py` | `scenes/soal3_sorting_robot.ttt` |
+| Soal 4: Trash Collector | KUKA youBot | `mainsoal4.py` | `scenes/soal4_trash_collector.ttt` |
 
-Every task strictly follows the 4 assignment constraints:
-1. **From-scratch algorithms**: Pure Python + `numpy` (zero `simIK`, `simOMPL`, or external robotics toolboxes).
-2. **Single `Robot` class boundary (MP3 Teach Pendant)**: Only one `Robot` class per script communicates with CoppeliaSim via the **ZMQ Remote API**.
-3. **Dynamic scene introspection**: Link lengths, joint limits, wheel radii, track widths, 16 sonar transforms, and camera parameters are read directly from CoppeliaSim at startup.
-4. **Autonomous execution + CSV logging**: Zero human intervention; every trial (including failures) and time-series trace is saved to `logs/` for KPI reporting and MATLAB/Simulink overlay.
+## Design Rules (from the assignment)
 
-```mermaid
-flowchart LR
-    A["Pure NumPy Algorithms\n(FK/IK, Quintic MoveJ/MoveL,\nVFH/APF, HSV, 2-Opt, FSM)"] <--> B["Single Robot Class\n(ZMQ Remote API +\nScene Introspection)"]
-    B <--> C["CoppeliaSim EDU 4.10\n(scenes/soal1..4.ttt)"]
-    A --> D["CSV Logs\n(logs/soal1..4_kpi.csv &\ntrace.csv)"]
-    D --> E["MATLAB / Simulink\n(simulink/build_and_run_soal1..4.m)"]
-```
+1. All algorithms (FK, IK, quintic MoveJ/MoveL, APF, VFH, Bug2, HSV classification, routing) are written from scratch with Python and `numpy`. No `simIK` or `simOMPL`.
+2. One `Robot` class per script is the only code that talks to CoppeliaSim, through the ZMQ Remote API.
+3. Geometry (link lengths, joint limits, wheel radius, track width, sonar poses) is read from the scene at startup, not hardcoded.
+4. Runs are autonomous, and every trial (including failures) is written to `logs/*.csv`.
 
 ## Repository Structure
 
 ```text
 pjbl_robot_industri/
-├── main_soal1.py                   # Standalone runner: Soal 1 (Dobot Pick & Place)
-├── main_soal2.py                   # Standalone runner: Soal 2 (Pioneer P3DX Obstacle Avoidance)
-├── main_soal3.py                   # Standalone runner: Soal 3 (Dobot Sorting Robot)
-├── main_soal4.py                   # Standalone runner: Soal 4 (KUKA youBot Trash Collector)
-├── scenes/
-│   ├── generate_scenes.py          # Programmatic CoppeliaSim .ttt scene builder
-│   ├── soal1_pick_and_place.ttt
-│   ├── soal2_obstacle_avoidance.ttt
-│   ├── soal3_sorting_robot.ttt
-│   └── soal4_trash_collector.ttt
-├── simulink/
-│   ├── build_and_run_soal1.m       # Builds soal1_dobot_servo.slx + overlays CoppeliaSim trace
-│   ├── build_and_run_soal2.m       # Builds soal2_p3dx_unicycle.slx + overlays XY path
-│   ├── soal2_unicycle_rhs.m        # Unicycle APF dynamics helper
-│   ├── build_and_run_soal3.m       # Builds soal3_sorting_timing.slx + throughput sweep
-│   └── build_and_run_soal4.m       # Builds soal4_youbot_mecanum.slx + holonomic overlay
-├── core/                           # Modular reusable math, trajectory, Dobot FK/IK, CSV logger
-├── tests/test_all_models.py        # Offline unit tests for all 4 tasks
-├── report/
-│   ├── Laporan_PjBL_Proyek3_Robot_Industri.tex
-│   └── Laporan_PjBL_Proyek3_Robot_Industri.pdf
-├── logs/                           # Recorded CSV KPI & trace logs
-└── requirements.txt
+|-- mainsoal1.py ... mainsoal4.py   # one self-contained runner per task
+|-- scenes/                         # CoppeliaSim .ttt scenes + generate_scenes.py
+|-- simulink/                       # build_and_run_soal1..4.m and .slx models
+|-- core/                           # shared math, trajectory, Dobot FK/IK, CSV logger
+|-- tests/test_all_models.py        # offline unit tests (no simulator needed)
+|-- logs/                           # KPI and trace CSVs from real runs
+|-- docs/                           # Simulink vs CoppeliaSim plots, confusion matrix
+|-- media/                          # frames captured from the demo videos
+`-- requirements.txt
 ```
 
-## Task Configurations & Verified Live Performance
+## What Must Be Prepared Before Running
 
-| Task | Robot & Sensors | Key Live Verified Results |
-| :--- | :--- | :--- |
-| **Soal 1: Pick & Place** | Dobot Magician + Suction + Conveyor + Prox | **30/30 (100.0%)** pass, FK error **0.226 mm** (`<= 1 mm`), placement error **0.313 mm** (`<= 5 mm`), cycle time reduced **9.77 s -> 5.49 s** |
-| **Soal 2: Obstacle Avoidance** | Pioneer P3DX + 16 Sonars | **3/3 targets PASS** in `32.65 s`, path `9.99 m`, **0 collisions**, escapes U-trap via 36-sector VFH + escape logic |
-| **Soal 3: Sorting Robot** | Dobot + Vision Sensor + Conveyor + 3 Bowls | **100.0%** live RGB color & sorting accuracy, **0.0%** missed blocks, `0.5 to 5.0 mm` bowl drop precision, top-release drop |
-| **Soal 4: Trash Collector** | KUKA youBot (4 Mecanum + 5-DOF Arm + Cam) | **6/6 (100.0%)** disposed across `TrashBin_1` & `TrashBin_2`, **0 collisions**, smooth quintic arm + 2-Opt routing (`11.76 m -> 10.84 m`) |
-
-### Soal 1: Robot Pick and Place (Dobot Magician)
-![Soal 1 Configuration](docs/soal1_config.png)
-
-### Soal 2: Obstacle Avoidance of Mobile Robot (Pioneer P3DX)
-![Soal 2 Configuration](docs/soal2_config.png)
-
-### Soal 3: Sorting Robot (Dobot Magician + Vision Sensor + 3 Bowls)
-![Soal 3 Configuration](docs/soal3_config.png)
-
-### Soal 4: Robot Pengambil Sampah (KUKA youBot Mobile Manipulator)
-![Soal 4 Configuration](docs/soal4_config.png)
-
-## Prerequisites and Environment Preparation
-
-Before running any script, prepare the following tools:
-1. **CoppeliaSim EDU 4.10** (Windows/Linux/macOS): Ensure the ZMQ Remote API add-on is enabled (active by default on `localhost:23000`).
-2. **Python 3.10+** with packages from `requirements.txt`:
+1. **CoppeliaSim EDU 4.10** installed. The ZMQ Remote API server listens on `localhost:23000` by default.
+2. **Python 3.10+** and the dependencies:
    ```powershell
+   python -m venv .venv
+   .venv\Scripts\activate
    pip install -r requirements.txt
    ```
-3. **MATLAB + Simulink** (R2021a or newer) for running `simulink/build_and_run_soal1.m` through `build_and_run_soal4.m`.
-4. **MiKTeX / TeX Live** (optional, only if recompiling `report/Laporan_PjBL_Proyek3_Robot_Industri.tex`).
+3. **MATLAB + Simulink** (R2021a or newer), only for `simulink/build_and_run_soal*.m`.
+4. Keep CoppeliaSim open with the matching `.ttt` scene loaded and the simulation **stopped**. The script starts and stops it.
+5. Run from the repository root so `logs/` and `scenes/` resolve correctly.
+6. The `Video/` folder is not in the repo (files are over GitHub's 100 MB limit). The frames below come from it.
 
-## How to Run (One-Shot Per Task)
-
-1. Launch **CoppeliaSim EDU** (keep simulation **stopped**).
-2. Run any task directly from the repo root:
+## How to Run
 
 ```powershell
-# Offline math & algorithm verification (no CoppeliaSim required)
+# Offline check, no simulator needed
 python tests/test_all_models.py
+python mainsoal2.py --self-test
 
-# Soal 1: Dobot Pick and Place (open scenes/soal1_pick_and_place.ttt first)
-python main_soal1.py --cycles 30              # Baseline run
-python main_soal1.py --cycles 30 --optimized  # Optimized run
+# Soal 1
+python mainsoal1.py --cycles 30              # baseline
+python mainsoal1.py --cycles 30 --optimized  # optimized
 
-# Soal 2: Pioneer P3DX Obstacle Avoidance (open scenes/soal2_obstacle_avoidance.ttt first)
-python main_soal2.py --mode apf_bug2          # VFH + U-trap escape
-python main_soal2.py --mode apf               # Pure APF comparison
+# Soal 2 (modes: gtg, apf, apf_bug2, vfh; scenarios S1..S10)
+python mainsoal2.py --mode vfh --scenario S9        # full 3-target patrol
+python mainsoal2.py --mode vfh --run-all-10         # all 10 scenarios
+python mainsoal2.py --compare                       # APF vs VFH on all 10
 
-# Soal 3: Dobot Sorting Robot (auto-loads scenes/soal3_sorting_robot.ttt)
-python main_soal3.py --mode stop_pick --belt-speed 0.06 --duration 300
-python main_soal3.py --mode moving --belt-speed 0.06 --duration 300
+# Soal 3
+python mainsoal3.py --mode stop_pick --belt-speed 0.06 --duration 300
+python mainsoal3.py --mode moving    --belt-speed 0.035 --duration 300
+python mainsoal3.py --calibrate-cm                  # 50 samples/class + confusion matrix
 
-# Soal 4: KUKA youBot Trash Collector (auto-loads scenes/soal4_trash_collector.ttt)
-python main_soal4.py --route 2opt
-python main_soal4.py --route nn
-python main_soal4.py --holonomic-test
+# Soal 4
+python mainsoal4.py --route 2opt
+python mainsoal4.py --route nn
+python mainsoal4.py --holonomic-test
 ```
 
-3. **MATLAB/Simulink Comparison (Stage 4)**: Open MATLAB in `simulink/` and run `build_and_run_soal1.m` through `build_and_run_soal4.m`. Each script programmatically builds its `.slx` model, runs it, and automatically overlays the CSV traces from `logs/`.
+Use `--port 23004` (and start CoppeliaSim with `-GzmqRemoteApi.rpcPort=23004`) if port 23000 is busy.
 
-## Final PjBL Submission Checklist
+Simulink comparison: open MATLAB in `simulink/` and run `build_and_run_soal1` ... `build_and_run_soal4`. Each script builds its `.slx`, simulates, and overlays the CSV traces from `logs/`.
 
-- [x] Git repository initialized with clean commit history (record commit hashes in Logbook)
-- [x] All 4 CoppeliaSim `.ttt` scenes + standalone ZMQ Python controllers
-- [x] All 4 MATLAB/Simulink `.slx` builder & comparison scripts
-- [x] Group Technical Report PDF (`report/Laporan_PjBL_Proyek3_Robot_Industri.pdf`)
-- [ ] Record 3-minute autonomous demo video (OBS / Windows Game Bar)
-- [ ] Export PPT presentation slides with Simulink vs CoppeliaSim figures
-- [ ] Finalize Individual Course Correlation Report and Logbook
+---
+
+## Soal 1: Robot Pick and Place (Dobot Magician)
+
+Geometry read from the scene: `L1=0.1050, L2=0.1350, L3=0.1471, L4=0.0597, L5=0.0716 m`.
+
+| KPI | Result |
+| :--- | :--- |
+| Success (30 cycles, optimized) | 30/30 (100%) |
+| Simulator FK error | 0.226 mm mean (limit 1 mm) |
+| Placement error | 0.313 mm mean (limit 5 mm) |
+| Cycle time | 9.77 s to 5.49 s |
+
+Simulink vs CoppeliaSim joint tracking and RMSE:
+
+![Soal 1 Simulink vs CoppeliaSim](docs/soal1_simulink_vs_coppelia.png)
+![Soal 1 RMSE](docs/soal1_rmse.png)
+
+Demo frames:
+
+![Soal 1 demo 1](media/soal1_demo1.jpg)
+![Soal 1 demo 2](media/soal1_demo2.jpg)
+![Soal 1 demo 3](media/soal1_demo3.jpg)
+
+## Soal 2: Obstacle Avoidance (Pioneer P3DX)
+
+Wheel radius `r = 0.0975 m`, track width `L = 0.3310 m`, 16 sonars (poses read from the scene).
+Algorithms: go-to-goal, APF, APF + Bug2, and a 36-sector VFH with U-trap escape. 10 scenarios (`S1`..`S10`), including two U-shaped dead ends (`S7`, `S8`).
+
+Latest live run of `--mode vfh --run-all-10` (CoppeliaSim headless):
+
+| Result | Detail |
+| :--- | :--- |
+| Passed | 8/10 (`S1`-`S5`, `S7`, `S8`, `S9`) |
+| U-trap dead ends | `S7` and `S8` pass |
+| Full 3-target patrol (`S9`) | 3/3 targets in 35.3 s, closest sonar reading 0.094 m |
+| Not passed | `S6` (timed out at 55 s), `S10` (goal sits 0.45 m from a plant, clearance dips to 0.075 m) |
+
+Pure APF without escape logic is kept as a comparison baseline and gets trapped in the U-trap scenarios.
+
+Simulink unicycle vs CoppeliaSim path:
+
+![Soal 2 Simulink vs CoppeliaSim](docs/soal2_simulink_vs_coppelia.png)
+
+Demo frames:
+
+![Soal 2 demo 1](media/soal2_demo1.jpg)
+![Soal 2 demo 2](media/soal2_demo2.jpg)
+![Soal 2 demo 3](media/soal2_demo3.jpg)
+
+## Soal 3: Color Sorting Robot (Dobot + Vision + 3 Bowls)
+
+- Color classifier: nearest centroid on RGB samples.
+- Confusion matrix from 50 samples per class (RED / GREEN / BLUE): all 150 samples on the diagonal.
+- Blocks keep spawning for the whole session. A logged 300 s run in `moving` mode at 0.035 m/s sorted 49/49 blocks with 0 misses (about 9.6 blocks/min).
+- Blocks are released from above the bowl, not pushed into it.
+
+![Soal 3 confusion matrix](docs/soal3_confusion_matrix.png)
+![Soal 3 throughput](docs/soal3_throughput.png)
+
+Demo frames:
+
+![Soal 3 demo 1](media/soal3_demo1.jpg)
+![Soal 3 demo 2](media/soal3_demo2.jpg)
+![Soal 3 demo 3](media/soal3_demo3.jpg)
+
+## Soal 4: Trash Collector (KUKA youBot)
+
+- Mecanum drive with rotate-to-face approach, smooth quintic arm motion, and routing with nearest neighbor (`--route nn`) vs 2-Opt (`--route 2opt`).
+- 6/6 pieces collected and sorted into two separate bins in the logged 2-Opt and NN runs.
+
+![Soal 4 holonomic Simulink vs CoppeliaSim](docs/soal4_simulink_vs_coppelia.png)
+
+Demo frames:
+
+![Soal 4 demo 1](media/soal4_demo1.jpg)
+![Soal 4 demo 2](media/soal4_demo2.jpg)
+![Soal 4 demo 3](media/soal4_demo3.jpg)
+
+---
+
+## Submission Checklist
+
+- [x] 4 CoppeliaSim scenes and 4 standalone ZMQ Python controllers
+- [x] Simulink models and comparison scripts for all 4 tasks
+- [x] CSV logs of real runs in `logs/`
+- [ ] Final report PDF (add to `report/` when ready)
+- [ ] Demo video link (videos are too large for GitHub, upload to Drive or YouTube)
