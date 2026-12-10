@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# MATLAB / Simulink build caches
+slprj/
+*.slxc
+*.autosave
+*.asv
+
+# LaTeX intermediate files (keep .tex and .pdf)
+*.aux
+*.log
+*.toc
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# OS
+.DS_Store
+Thumbs.db
