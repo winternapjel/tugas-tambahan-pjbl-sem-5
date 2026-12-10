@@ -156,12 +156,3 @@ Demo frames:
 ![Soal 4 demo 2](media/soal4_demo2.jpg)
 ![Soal 4 demo 3](media/soal4_demo3.jpg)
 
----
-
-## Submission Checklist
-
-- [x] 4 CoppeliaSim scenes and 4 standalone ZMQ Python controllers
-- [x] Simulink models and comparison scripts for all 4 tasks
-- [x] CSV logs of real runs in `logs/`
-- [ ] Final report PDF (add to `report/` when ready)
-- [ ] Demo video link (videos are too large for GitHub, upload to Drive or YouTube)
