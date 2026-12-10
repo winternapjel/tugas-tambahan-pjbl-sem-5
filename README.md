@@ -47,7 +47,7 @@ pjbl_robot_industri/
 └── requirements.txt
 ```
 
-## Verified Live Performance Summary
+## Task Configurations & Verified Live Performance
 
 | Task | Robot & Sensors | Key Live Verified Results |
 | :--- | :--- | :--- |
@@ -55,6 +55,18 @@ pjbl_robot_industri/
 | **Soal 2: Obstacle Avoidance** | Pioneer P3DX + 16 Sonars | **3/3 targets PASS** in `32.65 s`, path `9.99 m`, **0 collisions**, escapes U-trap via 36-sector VFH + escape logic |
 | **Soal 3: Sorting Robot** | Dobot + Vision Sensor + Conveyor + 3 Bowls | **100.0%** live RGB color & sorting accuracy, **0.0%** missed blocks, `0.5 to 5.0 mm` bowl drop precision, top-release drop |
 | **Soal 4: Trash Collector** | KUKA youBot (4 Mecanum + 5-DOF Arm + Cam) | **6/6 (100.0%)** disposed across `TrashBin_1` & `TrashBin_2`, **0 collisions**, smooth quintic arm + 2-Opt routing (`11.76 m -> 10.84 m`) |
+
+### Soal 1: Robot Pick and Place (Dobot Magician)
+![Soal 1 Configuration](docs/soal1_config.png)
+
+### Soal 2: Obstacle Avoidance of Mobile Robot (Pioneer P3DX)
+![Soal 2 Configuration](docs/soal2_config.png)
+
+### Soal 3: Sorting Robot (Dobot Magician + Vision Sensor + 3 Bowls)
+![Soal 3 Configuration](docs/soal3_config.png)
+
+### Soal 4: Robot Pengambil Sampah (KUKA youBot Mobile Manipulator)
+![Soal 4 Configuration](docs/soal4_config.png)
 
 ## Prerequisites and Environment Preparation
 
