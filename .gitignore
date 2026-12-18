@@ -29,3 +29,14 @@ Video/
 *.mp4
 *.mov
 *.mkv
+
+# Exclude scene generator script and intermediate report files from GitHub
+scenes/generate_scenes.py
+report/base_laporan_61p.pdf
+report/cover_image*.png
+report/Laporan_PjBL_Terintegrasi_SCS_dan_Robot_Industri.*
+report/Laporan_PjBL_Final_Clean_68p.*
+report/Laporan_PjBL_Final_Lengkap_Dengan_Lampiran_Robot_Industri.pdf
+report/*.lof
+report/*.lot
+report/*.out

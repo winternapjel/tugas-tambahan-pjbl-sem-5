@@ -22,7 +22,7 @@ D4 Teknologi Rekayasa Otomasi, Fakultas Vokasi, ITS Surabaya, Kelompok 4-15.
 ```text
 pjbl_robot_industri/
 |-- mainsoal1.py ... mainsoal4.py   # one self-contained runner per task
-|-- scenes/                         # CoppeliaSim .ttt scenes + generate_scenes.py
+|-- scenes/                         # CoppeliaSim .ttt scenes (Soal 1..4)
 |-- simulink/                       # build_and_run_soal1..4.m and .slx models
 |-- core/                           # shared math, trajectory, Dobot FK/IK, CSV logger
 |-- tests/test_all_models.py        # offline unit tests (no simulator needed)
@@ -163,5 +163,5 @@ Demo frames:
 - [x] 4 CoppeliaSim scenes and 4 standalone ZMQ Python controllers
 - [x] Simulink models and comparison scripts for all 4 tasks
 - [x] CSV logs of real runs in `logs/`
-- [ ] Final report PDF (add to `report/` when ready)
-- [ ] Demo video link (videos are too large for GitHub, upload to Drive or YouTube)
+- [x] Final integrated report PDF in `report/`
+- [x] Demo video folder on Google Drive: https://drive.google.com/drive/folders/1vLpj4nxU5db4mS-6sUT6tkdNqOdjPzss?usp=sharing
